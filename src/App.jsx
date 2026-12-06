@@ -1,8 +1,8 @@
 import { lazy, Suspense, useCallback, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'motion/react';
 import {
-  STEP, ANGLE_MAX, ANGLE_MIN, STYLES, STYLE_KEYS, LEVELS, LEVEL_KEYS, FOCUS, FOCUS_KEYS, HEIGHT_MIN, HEIGHT_MAX,
-  clampAngle, formatAngle, formatHeight, formatLength, recommend, stanceType, stanceWidthCm,
+  STEP, ANGLE_MAX, ANGLE_MIN, INSERT_ROWS_CM, STYLES, STYLE_KEYS, LEVELS, LEVEL_KEYS, FOCUS, FOCUS_KEYS, HEIGHT_MIN, HEIGHT_MAX,
+  clampAngle, formatAngle, formatHeight, formatLength, mountBindings, recommend, stanceType, stanceWidthCm,
 } from './stance.js';
 import { Chips, Disclosure, Rolling, Segmented, Stepper } from './ui.jsx';
 
@@ -34,6 +34,7 @@ export function useStance(initial = {}) {
   const rec = recommend(style, level, focus);
   const front = clampAngle(rec.front + adj.front);
   const back = clampAngle(rec.back + adj.back);
+  const mount = mountBindings(stanceWidthCm(height, style, rec.widthAdj), rec.setbackCm);
   // a new filter means a new starting point
   const withReset = (set) => (v) => { set(v); setAdj({ front: 0, back: 0 }); };
 
@@ -48,8 +49,9 @@ export function useStance(initial = {}) {
     nudge: (foot, d) => setAdj((a) => ({ ...a, [foot]: a[foot] + d })),
     custom: adj.front !== 0 || adj.back !== 0,
     reset: () => setAdj({ front: 0, back: 0 }),
-    widthCm: stanceWidthCm(height, style, rec.widthAdj),
-    setbackCm: rec.setbackCm,
+    mount,
+    widthCm: mount.widthCm,
+    setbackCm: mount.setbackCm,
   };
 }
 
@@ -65,6 +67,47 @@ function AngleColumn({ label, value, foot, nudge }) {
         minusDisabled={value <= ANGLE_MIN}
         plusDisabled={value >= ANGLE_MAX}
       />
+    </div>
+  );
+}
+
+const rowsText = (rows) => `rows ${rows[0]} & ${rows[1]}`;
+
+/** Top view of the insert holes, the ones to screw into in the accent colour. Nose follows the lead foot. */
+function InsertMap({ lead, mount }) {
+  const nose = lead === 'regular' ? 1 : -1;
+  const K = 4.2; // px per cm
+  const CX = 160, CY = 24, Z = 2 * K;
+  const label = `Front binding: ${rowsText(mount.front.rows)} from the centre. Back binding: ${rowsText(mount.back.rows)}.`;
+  return (
+    <div className="inserts">
+      <span className="field-label">Insert holes</span>
+      <svg viewBox="0 0 320 64" role="img" aria-label={label}>
+        <line x1={CX} x2={CX} y1={CY - 16} y2={CY + 16} className="inserts-centre" />
+        {['front', 'back'].map((role) => {
+          const side = role === 'front' ? nose : -nose;
+          const c = mount[role].centerCm;
+          const on = (cm) => cm === c - 2 || cm === c + 2;
+          return (
+            <g key={role}>
+              <circle cx={CX + side * c * K} cy={CY} r={4.6 * K} className="inserts-disc" />
+              {INSERT_ROWS_CM.map((cm) => [-Z, Z].map((dz) => (
+                <circle
+                  key={`${cm}${dz}`}
+                  cx={CX + side * cm * K}
+                  cy={CY + dz}
+                  r={on(cm) ? 3.1 : 2.1}
+                  className={on(cm) ? 'inserts-hole on' : 'inserts-hole'}
+                />
+              )))}
+              <text x={Math.min(268, Math.max(52, CX + side * c * K))} y={60} textAnchor="middle" className="inserts-text" aria-hidden="true">
+                {role === 'front' ? 'Front' : 'Back'} · {rowsText(mount[role].rows)}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+      <p className="muted inserts-note">Rows count out from the centre of the board.</p>
     </div>
   );
 }
@@ -146,7 +189,7 @@ export function StanceCard({ s }) {
         <div className="specs">
           <div className="width-row">
             <span className="field-label">Stance width</span>
-            <Rolling className="mid" value={`≈ ${formatLength(s.widthCm, s.unit)}`} />
+            <Rolling className="mid" value={formatLength(s.widthCm, s.unit)} />
           </div>
           <AnimatePresence initial={false}>
             {s.setbackCm > 0 && (
@@ -164,6 +207,7 @@ export function StanceCard({ s }) {
               </motion.div>
             )}
           </AnimatePresence>
+          <InsertMap lead={s.lead} mount={s.mount} />
         </div>
 
         <div className="why">
@@ -209,8 +253,7 @@ export default function App() {
               lead={s.lead}
               front={s.front}
               back={s.back}
-              widthCm={s.widthCm}
-              setbackCm={s.setbackCm}
+              mount={s.mount}
               reduced={!!reduced}
               labels={labels}
               onReady={onReady}

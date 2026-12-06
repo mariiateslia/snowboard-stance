@@ -96,13 +96,22 @@ export function createBoardGeometries() {
   return { top, base };
 }
 
-/** Insert holes: 2 across, every 2 cm, around each foot. */
+import { INSERT_ROWS_CM } from './stance.js';
+
+/** Insert holes: 2 across (4 cm apart), a row every 2 cm, around each foot. */
 export function insertPositions() {
   const pts = [];
-  for (let x = 0.2; x <= 0.33 + 1e-6; x += 0.02) {
-    for (const z of [-0.02, 0.02]) {
-      pts.push([x, z], [-x, z]);
-    }
+  for (const cm of INSERT_ROWS_CM) {
+    for (const z of [-0.02, 0.02]) pts.push([cm / 100, z], [-cm / 100, z]);
+  }
+  return pts;
+}
+
+/** The four holes a binding centred at `centerCm` screws into, on the given end (+1 / −1). */
+export function usedInserts(side, centerCm) {
+  const pts = [];
+  for (const cm of [centerCm - 2, centerCm + 2]) {
+    for (const z of [-0.02, 0.02]) pts.push([(side * cm) / 100, z]);
   }
   return pts;
 }

@@ -94,6 +94,27 @@ export function stanceWidthCm(heightCm, style, extra = 0) {
   return Math.round(clamped * 2) / 2;
 }
 
+// 4x4 insert pattern: two holes across the board, a row every 2 cm,
+// from 20 to 34 cm out from the centre on each side. Row 1 is the one nearest the centre.
+export const INSERT_ROWS_CM = [20, 22, 24, 26, 28, 30, 32, 34];
+const DISC_MIN = INSERT_ROWS_CM[1];
+const DISC_MAX = INSERT_ROWS_CM.at(-2);
+
+/**
+ * Snaps both bindings onto real inserts. A disc's screws sit 4 cm apart, so a binding centred
+ * at c uses the rows at c − 2 and c + 2. `front`/`back` give the centre (cm from the board centre)
+ * and the two rows, counted from the centre. Width and setback are what you actually get.
+ */
+export function mountBindings(widthCm, setbackCm = 0) {
+  const place = (target) => {
+    const c = Math.min(DISC_MAX, Math.max(DISC_MIN, Math.round(target / 2) * 2));
+    return { centerCm: c, rows: [INSERT_ROWS_CM.indexOf(c - 2) + 1, INSERT_ROWS_CM.indexOf(c + 2) + 1] };
+  };
+  const front = place(widthCm / 2 - setbackCm);
+  const back = place(widthCm / 2 + setbackCm);
+  return { front, back, widthCm: front.centerCm + back.centerCm, setbackCm: (back.centerCm - front.centerCm) / 2 };
+}
+
 export function clampAngle(a) {
   return Math.min(ANGLE_MAX, Math.max(ANGLE_MIN, a));
 }

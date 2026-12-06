@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampAngle, formatAngle, formatHeight, formatLength, recommend, stanceType, stanceWidthCm, STYLES } from './stance.js';
+import { clampAngle, formatAngle, formatHeight, formatLength, mountBindings, recommend, stanceType, stanceWidthCm, STYLES } from './stance.js';
 
 describe('presets', () => {
   it('match the sourced starting points', () => {
@@ -67,5 +67,22 @@ describe('recommend', () => {
     expect(r.setbackCm).toBe(2.5);
     expect(r.notes).toHaveLength(3);
     expect(recommend('park', 'beginner').notes).toHaveLength(2);
+  });
+});
+
+describe('mountBindings', () => {
+  it('snaps each binding to real insert rows', () => {
+    const m = mountBindings(52.5);
+    expect([m.front.centerCm, m.back.centerCm]).toEqual([26, 26]);
+    expect(m.front.rows).toEqual([3, 5]);
+    expect(m.widthCm).toBe(52);
+    expect(m.setbackCm).toBe(0);
+  });
+  it('sets back on the inserts and stays on the board', () => {
+    const m = mountBindings(52, 2.5);
+    expect([m.front.centerCm, m.back.centerCm]).toEqual([24, 28]);
+    expect(m.setbackCm).toBe(2);
+    expect(mountBindings(80).widthCm).toBe(64);
+    expect(mountBindings(30).front.rows).toEqual([1, 3]);
   });
 });

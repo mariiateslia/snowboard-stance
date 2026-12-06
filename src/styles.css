@@ -282,6 +282,15 @@ input[type='range']:focus-visible { outline: 2px solid var(--accent); outline-of
 .stepper button:disabled { color: #a9b5c3; cursor: default; }
 .stepper button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+.inserts { display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
+.inserts svg { width: 100%; height: auto; display: block; overflow: visible; }
+.inserts-hole { fill: #c3cedb; transition: r 0.4s var(--ease), fill 0.4s var(--ease); }
+.inserts-hole.on { fill: var(--accent); }
+.inserts-disc { fill: none; stroke: rgba(15, 26, 42, 0.22); stroke-width: 1; stroke-dasharray: 3 3; }
+.inserts-centre { stroke: rgba(15, 26, 42, 0.18); stroke-dasharray: 2 3; }
+.inserts-text { font: 500 10px var(--body); fill: var(--muted); letter-spacing: 0.02em; }
+.inserts-note { margin: 0; font-size: 12px; }
+
 .width-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .disclosure-body b { font-weight: 600; }
 .note { margin: 0; color: var(--ink); }

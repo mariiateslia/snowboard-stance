@@ -2,7 +2,7 @@ import { Suspense, useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows, Environment, Lightformer, Line, useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
-import { BOARD, TOP_Y, createBoardGeometries, insertPositions } from './board.js';
+import { BOARD, TOP_Y, createBoardGeometries, insertPositions, usedInserts } from './board.js';
 
 const MODEL_URL = `${import.meta.env.BASE_URL}binding.glb`;
 const BINDING_SCALE = 0.27;
@@ -28,6 +28,25 @@ function placeLabel(el, x, y, z, camera, size) {
   const sx = ((_v.x + 1) / 2) * size.width;
   const sy = ((1 - _v.y) / 2) * size.height;
   el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -50%)`;
+}
+
+/**
+ * The holes a binding is screwed into, drawn in the accent colour on top of everything,
+ * so you can still see them through the binding.
+ */
+function UsedInserts({ points }) {
+  return points.map(([x, z]) => (
+    <group key={`${x}:${z}`} position={[x, TOP_Y + 0.001, z]} rotation-x={-Math.PI / 2}>
+      <mesh renderOrder={10}>
+        <ringGeometry args={[0.0062, 0.0085, 28]} />
+        <meshBasicMaterial color={ACCENT} transparent opacity={0.9} depthTest={false} depthWrite={false} />
+      </mesh>
+      <mesh renderOrder={10}>
+        <circleGeometry args={[0.0042, 20]} />
+        <meshBasicMaterial color={ACCENT} transparent opacity={0.9} depthTest={false} depthWrite={false} />
+      </mesh>
+    </group>
+  ));
 }
 
 function Board() {
@@ -78,20 +97,20 @@ function arcPositions(theta, r, segments = 40) {
 }
 
 /** One binding plus its angle guide. `side` is +1 (right end) or −1 (left end). */
-function Binding({ side, role, angle, nose, widthM, offsetM, geometry, reduced, intro, labels }) {
+function Binding({ side, role, angle, nose, xM, geometry, reduced, intro, labels }) {
   const group = useRef();
   const turn = useRef();
   const lift = useRef();
   const arc = useRef();
   const wedge = useRef();
-  const s = useRef({ x: (side * widthM) / 2, theta: 0, drop: 1, shown: -1 });
+  const s = useRef({ x: xM, theta: 0, drop: 1, shown: -1 });
   const { invalidate, camera, size } = useThree();
 
   useFrame((_, dt) => {
     const st = s.current;
     const lambda = reduced ? 1000 : 7;
     // toe direction = (nose·sin α, 0, cos α)
-    let moving = approach(st, 'x', (side * widthM) / 2 + offsetM, lambda, dt);
+    let moving = approach(st, 'x', xM, lambda, dt);
     moving = approach(st, 'theta', nose * angle * DEG, lambda, dt) || moving;
     if (intro.current) moving = approach(st, 'drop', 0, reduced ? 1000 : 4, dt) || moving;
 
@@ -253,7 +272,7 @@ function Rig({ intro, reduced, view, onMoved }) {
   return null;
 }
 
-function Bindings({ lead, front, back, widthCm, setbackCm, reduced, intro, labels, onReady }) {
+function Bindings({ lead, front, back, mount, reduced, intro, labels, onReady }) {
   const geometry = useBindingGeometry();
   const nose = lead === 'regular' ? 1 : -1;
   const roleOf = (side) => (side === nose ? 'front' : 'back');
@@ -265,8 +284,7 @@ function Bindings({ lead, front, back, widthCm, setbackCm, reduced, intro, label
       role={roleOf(side)}
       angle={roleOf(side) === 'front' ? front : back}
       nose={nose}
-      widthM={widthCm / 100}
-      offsetM={(-nose * setbackCm) / 100}
+      xM={(side * mount[roleOf(side)].centerCm) / 100}
       geometry={geometry}
       reduced={reduced}
       intro={intro}
@@ -285,8 +303,13 @@ function IntroGate({ intro }) {
 }
 
 /** `labels` is a ref to { front, back, noseLeft, noseRight } DOM nodes laid over the canvas. */
-export default function Scene({ lead, front, back, widthCm, setbackCm = 0, reduced, labels, onReady, view, onMoved }) {
+export default function Scene({ lead, front, back, mount, reduced, labels, onReady, view, onMoved }) {
   const intro = useRef(false);
+  const nose = lead === 'regular' ? 1 : -1;
+  const used = useMemo(
+    () => [...usedInserts(nose, mount.front.centerCm), ...usedInserts(-nose, mount.back.centerCm)],
+    [nose, mount.front.centerCm, mount.back.centerCm],
+  );
   return (
     <Canvas
       className="scene"
@@ -320,8 +343,9 @@ export default function Scene({ lead, front, back, widthCm, setbackCm = 0, reduc
         <Lightformer form="rect" intensity={0.6} position={[4, 1, -2]} rotation-y={-Math.PI / 2} scale={[4, 2, 1]} />
       </Environment>
       <Board />
+      <UsedInserts points={used} />
       <Suspense fallback={null}>
-        <Bindings lead={lead} front={front} back={back} widthCm={widthCm} setbackCm={setbackCm} reduced={reduced} intro={intro} labels={labels} onReady={onReady} />
+        <Bindings lead={lead} front={front} back={back} mount={mount} reduced={reduced} intro={intro} labels={labels} onReady={onReady} />
       </Suspense>
       <ContactShadows position={[0, -0.003, 0]} scale={[2.2, 0.8]} resolution={512} blur={2.4} far={0.5} opacity={0.32} color="#22385a" />
     </Canvas>
