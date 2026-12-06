@@ -6,8 +6,8 @@ import { BOARD, TOP_Y, createBoardGeometries, insertPositions } from './board.js
 
 const MODEL_URL = `${import.meta.env.BASE_URL}binding.glb`;
 const BINDING_SCALE = 0.27;
-const SHELL = new THREE.Color('#f2f0eb');
-const STRAP = new THREE.Color('#5d5b57');
+const SHELL = new THREE.Color('#eef3f8');
+const STRAP = new THREE.Color('#4b5768');
 const ACCENT = '#ff5a1f';
 const DEG = Math.PI / 180;
 const GUIDE_R = 0.235;
@@ -36,15 +36,15 @@ function Board() {
   return (
     <group>
       <mesh geometry={top} receiveShadow>
-        <meshStandardMaterial color="#f8f7f3" roughness={0.55} />
+        <meshStandardMaterial color="#f6f9fc" roughness={0.55} />
       </mesh>
       <mesh geometry={base}>
-        <meshStandardMaterial color="#1d1d1c" roughness={0.45} side={THREE.DoubleSide} />
+        <meshStandardMaterial color="#13203a" roughness={0.45} side={THREE.DoubleSide} />
       </mesh>
       {inserts.map(([x, z]) => (
         <mesh key={`${x}:${z}`} position={[x, TOP_Y + 0.0004, z]} rotation-x={-Math.PI / 2}>
           <circleGeometry args={[0.0042, 20]} />
-          <meshStandardMaterial color="#cfccc5" roughness={0.5} />
+          <meshStandardMaterial color="#c3cedb" roughness={0.5} />
         </mesh>
       ))}
     </group>
@@ -120,7 +120,7 @@ function Binding({ side, role, angle, nose, widthM, offsetM, geometry, reduced, 
         </group>
         <Line points={[[0, 0.0005, -GUIDE_R], [0, 0.0005, GUIDE_R]]} color={ACCENT} lineWidth={1.5} />
       </group>
-      <Line points={[[0, 0.0003, -GUIDE_R], [0, 0.0003, GUIDE_R]]} color="#8f8d87" lineWidth={1} dashed dashSize={0.012} gapSize={0.009} />
+      <Line points={[[0, 0.0003, -GUIDE_R], [0, 0.0003, GUIDE_R]]} color="#8394a9" lineWidth={1} dashed dashSize={0.012} gapSize={0.009} />
       <Line ref={arc} points={[[0, 0, GUIDE_R], [0, 0, GUIDE_R]]} position-y={0.0005} color={ACCENT} lineWidth={2} />
       <mesh ref={wedge} rotation-x={-Math.PI / 2} position-y={0.0002} renderOrder={1}>
         <circleGeometry args={[GUIDE_R, 8, 0, 0.0001]} />
@@ -323,7 +323,7 @@ export default function Scene({ lead, front, back, widthCm, setbackCm = 0, reduc
       <Suspense fallback={null}>
         <Bindings lead={lead} front={front} back={back} widthCm={widthCm} setbackCm={setbackCm} reduced={reduced} intro={intro} labels={labels} onReady={onReady} />
       </Suspense>
-      <ContactShadows position={[0, -0.003, 0]} scale={[2.2, 0.8]} resolution={512} blur={2.4} far={0.5} opacity={0.32} color="#3b3a36" />
+      <ContactShadows position={[0, -0.003, 0]} scale={[2.2, 0.8]} resolution={512} blur={2.4} far={0.5} opacity={0.32} color="#22385a" />
     </Canvas>
   );
 }
