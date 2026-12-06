@@ -78,7 +78,7 @@ function arcPositions(theta, r, segments = 40) {
 }
 
 /** One binding plus its angle guide. `side` is +1 (right end) or −1 (left end). */
-function Binding({ side, role, angle, nose, widthM, geometry, reduced, intro, labels }) {
+function Binding({ side, role, angle, nose, widthM, offsetM, geometry, reduced, intro, labels }) {
   const group = useRef();
   const turn = useRef();
   const lift = useRef();
@@ -91,7 +91,7 @@ function Binding({ side, role, angle, nose, widthM, geometry, reduced, intro, la
     const st = s.current;
     const lambda = reduced ? 1000 : 7;
     // toe direction = (nose·sin α, 0, cos α)
-    let moving = approach(st, 'x', (side * widthM) / 2, lambda, dt);
+    let moving = approach(st, 'x', (side * widthM) / 2 + offsetM, lambda, dt);
     moving = approach(st, 'theta', nose * angle * DEG, lambda, dt) || moving;
     if (intro.current) moving = approach(st, 'drop', 0, reduced ? 1000 : 4, dt) || moving;
 
@@ -140,10 +140,80 @@ function NoseLabels({ nose, labels }) {
   return null;
 }
 
-function Rig({ intro, reduced }) {
-  const { camera, size, invalidate } = useThree();
-  const s = useRef({ el: 74 * DEG, k: 1.25 });
+const HOME_EL = 52 * DEG;
+const TARGET = new THREE.Vector3(0, 0.02, 0.05);
+
+/**
+ * Camera on a sphere around the board. Drag (mouse or finger) turns it all the way round
+ * and tilts it from just under the board to almost straight down. Release keeps a little
+ * momentum that settles without overshoot. `view.reset()` eases it home.
+ */
+function Rig({ intro, reduced, view, onMoved }) {
+  const { camera, size, invalidate, gl } = useThree();
+  const s = useRef({ az: 0, el: 74 * DEG, k: 1.25, vAz: 0, vEl: 0, drag: null, homing: false });
+
+  useEffect(() => {
+    const el = gl.domElement;
+    el.style.touchAction = 'none';
+    el.style.cursor = 'grab';
+    const down = (e) => {
+      if (!intro.current) return;
+      el.setPointerCapture(e.pointerId);
+      s.current.drag = { x: e.clientX, y: e.clientY, t: performance.now() };
+      s.current.homing = false;
+      el.style.cursor = 'grabbing';
+      onMoved?.();
+    };
+    const move = (e) => {
+      const st = s.current;
+      if (!st.drag) return;
+      const now = performance.now();
+      const dx = e.clientX - st.drag.x;
+      const dy = e.clientY - st.drag.y;
+      const dt = Math.max(1, now - st.drag.t) / 1000;
+      const dAz = -dx * 0.009;
+      const dEl = dy * 0.007;
+      st.az += dAz;
+      st.el = THREE.MathUtils.clamp(st.el + dEl, 6 * DEG, 85 * DEG);
+      st.vAz = dAz / dt;
+      st.vEl = dEl / dt;
+      st.drag = { x: e.clientX, y: e.clientY, t: now };
+      invalidate();
+    };
+    const up = (e) => {
+      if (!s.current.drag) return;
+      if (performance.now() - s.current.drag.t > 80) { s.current.vAz = 0; s.current.vEl = 0; }
+      s.current.drag = null;
+      el.style.cursor = 'grab';
+      if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+      invalidate();
+    };
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    return () => {
+      el.removeEventListener('pointerdown', down);
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', up);
+    };
+  }, [gl, intro, invalidate, onMoved]);
+
+  useEffect(() => {
+    if (!view) return;
+    view.current = {
+      reset: () => {
+        const st = s.current;
+        st.az = Math.atan2(Math.sin(st.az), Math.cos(st.az)); // shortest way home
+        st.vAz = 0; st.vEl = 0; st.homing = true;
+        invalidate();
+      },
+    };
+  }, [view, invalidate]);
+
   useFrame((_, dt) => {
+    const st = s.current;
     const aspect = size.width / size.height;
     const vfov = camera.fov * DEG;
     const hfov = 2 * Math.atan(Math.tan(vfov / 2) * aspect);
@@ -151,21 +221,39 @@ function Rig({ intro, reduced }) {
     const fitH = 0.95 / 2 / Math.tan(vfov / 2);
     const d = Math.max(fitW, fitH);
     let moving = false;
-    if (intro.current) {
-      const lambda = reduced ? 1000 : 2.6;
-      moving = approach(s.current, 'el', 52 * DEG, lambda, dt);
-      moving = approach(s.current, 'k', 1, lambda, dt) || moving;
+    const lambda = reduced ? 1000 : 2.6;
+    if (intro.current && !st.drag) {
+      if (st.homing) {
+        moving = approach(st, 'az', 0, reduced ? 1000 : 4, dt);
+        moving = approach(st, 'el', HOME_EL, reduced ? 1000 : 4, dt) || moving;
+        if (!moving) st.homing = false;
+      } else if (st.k !== 1) {
+        moving = approach(st, 'el', HOME_EL, lambda, dt);
+      }
+      moving = approach(st, 'k', 1, lambda, dt) || moving;
+      // momentum after release, fading out
+      if (Math.abs(st.vAz) > 0.01 || Math.abs(st.vEl) > 0.01) {
+        st.az += st.vAz * dt;
+        st.el = THREE.MathUtils.clamp(st.el + st.vEl * dt, 6 * DEG, 85 * DEG);
+        const f = Math.exp(-5 * dt);
+        st.vAz *= f; st.vEl *= f;
+        moving = true;
+      }
     }
-    const r = d * s.current.k;
-    camera.position.set(0, Math.sin(s.current.el) * r, Math.cos(s.current.el) * r);
-    camera.lookAt(0, 0.02, 0.05);
+    const r = d * st.k;
+    camera.position.set(
+      TARGET.x + Math.sin(st.az) * Math.cos(st.el) * r,
+      TARGET.y + Math.sin(st.el) * r,
+      TARGET.z + Math.cos(st.az) * Math.cos(st.el) * r,
+    );
+    camera.lookAt(TARGET);
     camera.updateMatrixWorld();
     if (moving) invalidate();
   }, -1); // before the label pass
   return null;
 }
 
-function Bindings({ lead, front, back, widthCm, reduced, intro, labels, onReady }) {
+function Bindings({ lead, front, back, widthCm, setbackCm, reduced, intro, labels, onReady }) {
   const geometry = useBindingGeometry();
   const nose = lead === 'regular' ? 1 : -1;
   const roleOf = (side) => (side === nose ? 'front' : 'back');
@@ -178,6 +266,7 @@ function Bindings({ lead, front, back, widthCm, reduced, intro, labels, onReady 
       angle={roleOf(side) === 'front' ? front : back}
       nose={nose}
       widthM={widthCm / 100}
+      offsetM={(-nose * setbackCm) / 100}
       geometry={geometry}
       reduced={reduced}
       intro={intro}
@@ -196,7 +285,7 @@ function IntroGate({ intro }) {
 }
 
 /** `labels` is a ref to { front, back, noseLeft, noseRight } DOM nodes laid over the canvas. */
-export default function Scene({ lead, front, back, widthCm, reduced, labels, onReady }) {
+export default function Scene({ lead, front, back, widthCm, setbackCm = 0, reduced, labels, onReady, view, onMoved }) {
   const intro = useRef(false);
   return (
     <Canvas
@@ -209,7 +298,7 @@ export default function Scene({ lead, front, back, widthCm, reduced, labels, onR
       fallback={<div className="scene-fallback">3D preview needs WebGL.</div>}
       aria-hidden="true"
     >
-      <Rig intro={intro} reduced={reduced} />
+      <Rig intro={intro} reduced={reduced} view={view} onMoved={onMoved} />
       <IntroGate intro={intro} />
       <NoseLabels nose={lead === 'regular' ? 1 : -1} labels={labels} />
       <ambientLight intensity={0.35} />
@@ -232,7 +321,7 @@ export default function Scene({ lead, front, back, widthCm, reduced, labels, onR
       </Environment>
       <Board />
       <Suspense fallback={null}>
-        <Bindings lead={lead} front={front} back={back} widthCm={widthCm} reduced={reduced} intro={intro} labels={labels} onReady={onReady} />
+        <Bindings lead={lead} front={front} back={back} widthCm={widthCm} setbackCm={setbackCm} reduced={reduced} intro={intro} labels={labels} onReady={onReady} />
       </Suspense>
       <ContactShadows position={[0, -0.003, 0]} scale={[2.2, 0.8]} resolution={512} blur={2.4} far={0.5} opacity={0.32} color="#3b3a36" />
     </Canvas>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampAngle, formatAngle, formatHeight, formatLength, stanceType, stanceWidthCm, STYLES } from './stance.js';
+import { clampAngle, formatAngle, formatHeight, formatLength, recommend, stanceType, stanceWidthCm, STYLES } from './stance.js';
 
 describe('presets', () => {
   it('match the sourced starting points', () => {
@@ -38,5 +38,34 @@ describe('formatting', () => {
     expect(stanceType(21, 6)).toBe('Forward stance');
     expect(stanceType(18, 0)).toBe('Positive / zero');
     expect(clampAngle(42)).toBe(30);
+  });
+});
+
+describe('recommend', () => {
+  const pick = (r) => [r.front, r.back];
+  it('scales angles with level', () => {
+    expect(pick(recommend('allMountain', 'beginner'))).toEqual([15, -3]);
+    expect(pick(recommend('allMountain', 'intermediate'))).toEqual([15, -6]);
+    expect(pick(recommend('allMountain', 'advanced'))).toEqual([18, -9]);
+  });
+  it('keeps beginners away from extreme angles', () => {
+    for (const style of Object.keys(STYLES)) {
+      const r = recommend(style, 'beginner');
+      expect(Math.abs(r.front)).toBeLessThanOrEqual(15);
+      expect(Math.abs(r.back)).toBeLessThanOrEqual(12);
+    }
+  });
+  it('applies focus on top', () => {
+    expect(pick(recommend('freeride', 'intermediate', 'switch'))).toEqual([18, -18]);
+    expect(pick(recommend('allMountain', 'intermediate', 'spins'))).toEqual([15, -9]);
+    expect(pick(recommend('allMountain', 'beginner', 'rails'))).toEqual([15, -15]);
+    expect(recommend('park', 'intermediate', 'rails').widthAdj).toBe(1.5);
+    expect(pick(recommend('allMountain', 'advanced', 'carving'))).toEqual([27, 12]);
+  });
+  it('sets back for powder and explains every choice', () => {
+    const r = recommend('freeride', 'intermediate', 'powder');
+    expect(r.setbackCm).toBe(2.5);
+    expect(r.notes).toHaveLength(3);
+    expect(recommend('park', 'beginner').notes).toHaveLength(2);
   });
 });
